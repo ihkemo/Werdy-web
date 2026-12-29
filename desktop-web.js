@@ -156,12 +156,27 @@
         else high = mid;
       }
       const verse = wordNodes[low];
-      return {surah:Number(verse.dataset.surah),ayah:Number(verse.dataset.ayah)};
+      const rect = verse.getBoundingClientRect();
+      return {surah:Number(verse.dataset.surah),ayah:Number(verse.dataset.ayah),ratio:Math.max(0,Math.min(1,(line-rect.top)/Math.max(1,rect.height)))};
+    }
+    let positionTimer = 0;
+    function savePosition() {
+      clearTimeout(positionTimer);positionTimer=0;
+      if (!wide.matches) return;
+      const position=readerAnchor(),k=validWerd();if(!position)return;
+      if (isQuranSession()) saveMushafPosition(position);
+      else if (k) saveWerdPosition(k,session.dayIndex,position);
     }
     function goToVerse(position, atThird = true) {
       if (!position) return;
       const verse = text.querySelector(`[data-surah="${position.surah}"][data-ayah="${position.ayah}"]`);
       if (!verse) return;
+      if (typeof position.ratio === 'number') {
+        const rect = verse.getBoundingClientRect();
+        readerScroll.scrollTop += rect.top + position.ratio * rect.height - readerScroll.getBoundingClientRect().top - readerScroll.clientHeight / 3;
+        updateCurrentSurah();
+        return;
+      }
       let title = verse;
       if(position.ayah===1){let before=verse.previousElementSibling;while(before&&!before.classList.contains('passage-surah-title'))before=before.previousElementSibling;title=before||verse;}
       readerScroll.scrollTop += title.getBoundingClientRect().top - readerScroll.getBoundingClientRect().top - (atThird ? readerScroll.clientHeight / 3 : 24);
@@ -240,12 +255,14 @@
     }
     function openAdhkar() {
       if (isQuranSession()) lastMushafPosition = readerAnchor();
+      closeSavedWerd();
       if (session?.mode === 'adhkar' && session.category === activeAdhkar && session.language === state.language) return;
       session = {mode:'adhkar', category:activeAdhkar};
       renderSession();
       $('desktopReaderStatus').textContent = '';
     }
     function openMushaf(position=null,selectedSurah=false){
+      closeSavedWerd();
       if(!position&&!isQuranSession())position=lastMushafPosition||savedMushafPosition();
       if(!position&&session?.mode==='surah')position=readerAnchor();
       const number=selectedSurah?Math.max(1,Math.min(114,Number(position?.surah)||1)):null;
@@ -276,11 +293,13 @@
       const range = rangeFor(k,index);
       if (session?.mode === 'werd' && session.khatmaId === k.id && session.dayIndex === index && session.startIndex === range.startIndex && session.endIndex === range.endIndex && session.language === state.quranLanguage) return;
       session = {mode:'werd',khatmaId:k.id,name:k.name,dayIndex:index,date:dateKey(scheduleDate(k,index)),startIndex:range.startIndex,endIndex:range.endIndex,language:state.quranLanguage};
-      renderSession();
+      const position = savedWerdRecord(k,index)?.position || null;
+      saveWerdPosition(k,index,position);
+      renderSession(position);
       $('desktopReaderStatus').textContent = '';
     }
     function savedMushafPosition() {
-      return {surah:Math.max(1,surahs.findIndex(([name])=>name===state.lastMushaf.surah)+1),ayah:state.lastMushaf.ayah};
+      return {surah:Math.max(1,surahs.findIndex(([name])=>name===state.lastMushaf.surah)+1),ayah:state.lastMushaf.ayah,ratio:state.lastMushaf.ratio};
     }
 
     const showScreenCore = showScreen;
@@ -322,9 +341,12 @@
     const renderCore = renderState;
     renderState = () => { renderCore(); if (wide.matches) updateLabels(); };
     readerScroll.addEventListener('scroll', () => {
+      if (!positionTimer) positionTimer = setTimeout(savePosition,400);
       if (scrollFrame) return;
       scrollFrame = requestAnimationFrame(() => { scrollFrame=0;updateCurrentSurah();updateRail(); });
     }, {passive:true});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')savePosition()});
+    window.addEventListener('pagehide',savePosition);
     $('desktopFontMinus').onclick=()=>setFontStep(fontStep-1);
     $('desktopFontPlus').onclick=()=>setFontStep(fontStep+1);
     $('desktopFontRange').oninput=event=>setFontStep(event.target.value);
@@ -403,7 +425,6 @@
         const active=document.querySelector('.screen.active')?.id;
         const werdKhatma=selected(),werdIndex=state.dayIndex;
         const transfer=active==='readingScreen'||active==='mushafScreen';
-        const narrowPosition=transfer?[...(active==='readingScreen'?$('quranText'):$('freeQuranText')).querySelectorAll('.ayah[data-surah]')].find(n=>n.getBoundingClientRect().bottom>100):null;
         document.body.classList.add('desktop-split');
         controlScroll.appendChild(shell);$('desktopControls').appendChild(nav);
         document.body.classList.remove('reading-mode','mushaf-mode','mushaf-controls-hidden');
@@ -411,7 +432,6 @@
         if(active==='readingScreen')openWerd(werdKhatma,werdIndex);
         else if (active === 'adhkarScreen') openAdhkar();
         else if(active==='mushafScreen'||!session)openMushaf(savedMushafPosition());
-        if(narrowPosition)requestAnimationFrame(()=>goToVerse({surah:Number(narrowPosition.dataset.surah),ayah:Number(narrowPosition.dataset.ayah)}));
         updateLabels();
       } else {
         stopAuto();

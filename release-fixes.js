@@ -24,7 +24,14 @@ function scheduledIndexOn(k,date){const start=normalizedWerdDate(`${k.startDate}
 function nextScheduledDateFrom(k,date){if(!k.days.length)return null;const cursor=normalizedWerdDate(date),start=normalizedWerdDate(`${k.startDate}T12:00:00`);if(cursor<start)cursor.setTime(start.getTime());while(!k.days.includes(jsDays[cursor.getDay()]))cursor.setDate(cursor.getDate()+1);return cursor}
 function lastScheduledDate(k){const total=Math.ceil(240/amount(k));return scheduleDate(k,Math.max(0,total-1))}
 function syncViewedWerdIndex(){const k=selected(),total=Math.ceil(240/amount(k));state.dayIndex=Math.min(total-1,scheduledIndexOn(k,activeViewedWerdDate()))}
-function resetViewedWerdToToday(render=true){viewedWerdDate=null;state.dayIndex=displayedWerdIndex(selected());if(render)renderState()}
+let viewedOnDay=dateKey();
+// Leaving the app and coming back keeps the open Werd. Only a new day moves Home to today.
+function refreshWerdAfterResume(){
+  const active=document.querySelector('.screen.active')?.id;
+  if(active==='readingScreen'||active==='wirdDetailsScreen'||viewedOnDay===dateKey()){renderState();return}
+  resetViewedWerdToToday();
+}
+function resetViewedWerdToToday(render=true){viewedOnDay=dateKey();viewedWerdDate=null;state.dayIndex=displayedWerdIndex(selected());if(render)renderState()}
 function nextScheduledDate(k){if(!k.days.length)return null;const today=effectiveWerdDate(),start=new Date(`${k.startDate}T12:00:00`),cursor=new Date(today<start?start:today);cursor.setHours(12,0,0,0);while(!k.days.includes(jsDays[cursor.getDay()]))cursor.setDate(cursor.getDate()+1);return cursor}
 function scheduledWerdCount(k){const start=new Date(`${k.startDate}T12:00:00`),end=effectiveWerdDate(),cursor=new Date(start);let count=0;if(end<start)return 0;while(cursor<=end){if(k.days.includes(jsDays[cursor.getDay()]))count++;cursor.setDate(cursor.getDate()+1)}return count}
 function reconcileKhatmaReadings(k){
@@ -55,8 +62,9 @@ function scheduleVerification(k,index=firstUnreadIndex(k)){
 }
 function updateKhatmaSchedulePreview(){
   const k=selected(),draft={...k,startDate:$('khatmaStartDateInput').value||dateKey()};
-  const todayIndex=displayedWerdIndex(draft);
   $('khatmaStartDateDisplay').textContent=localizedDate(draft.startDate);
+  if(!draft.days.length){$('khatmaSchedulePreview').textContent=L('اختر يوم قراءة واحدًا على الأقل.','Choose At Least One Reading Day.');return}
+  const todayIndex=displayedWerdIndex(draft);
   $('khatmaSchedulePreview').textContent=scheduleVerification(draft,todayIndex);
 }
 
@@ -69,6 +77,8 @@ openOptions=(isNew=false)=>{
   updateKhatmaSchedulePreview();
 };
 $('khatmaStartDateInput').oninput=updateKhatmaSchedulePreview;
+const renderOptionDaysCore=renderOptionDays;
+renderOptionDays=(...args)=>{renderOptionDaysCore(...args);updateKhatmaSchedulePreview()};
 const saveOptionsCalendarCore=$('saveKhatmaOptionsBtn').onclick;
 let settingsReturnKhatmaId=null;
 window.openKhatmaOptionsFromAwrad=id=>{settingsReturnKhatmaId=state.selectedId;state.selectedId=Number(id);openOptions(false)};
@@ -162,7 +172,7 @@ $('languageSelect').onchange=e=>{
   persist();renderSurahs();renderState();loadPrayerTimes();markSettingsDirty();
 };
 const continueOnboardingReleaseCore=$('continueOnboarding').onclick;
-$('continueOnboarding').onclick=()=>{state.quranLanguage=onboardingLanguage;continueOnboardingReleaseCore()};
+$('continueOnboarding').onclick=()=>{state.quranLanguage=onboardingLanguage;continueOnboardingReleaseCore();loadPrayerTimes()};
 
 const loadPrayerTimesReleaseCore=loadPrayerTimes;
 loadPrayerTimes=async(...args)=>{
@@ -250,9 +260,9 @@ function finishCardSwipe(event){if(event.pointerId!==cardPointerId)return;const 
 khatmaSummaryCard.addEventListener('pointerup',finishCardSwipe);khatmaSummaryCard.addEventListener('pointercancel',finishCardSwipe);
 const renderStateCarouselCacheCore=renderState;renderState=()=>{renderStateCarouselCacheCore();if(!carouselRenderingPeer)scheduleCarouselPeerCache()};scheduleCarouselPeerCache();
 let midnightRefreshTimer=0;
-function scheduleMidnightRefresh(){clearTimeout(midnightRefreshTimer);const now=new Date(),next=new Date(now);next.setHours(24,0,0,80);midnightRefreshTimer=setTimeout(()=>{resetViewedWerdToToday();$('todayLabel').textContent=new Date().toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'});scheduleMidnightRefresh()},Math.max(250,next-now))}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){resetViewedWerdToToday();scheduleMidnightRefresh()}});
-window.addEventListener('pageshow',()=>{resetViewedWerdToToday();scheduleMidnightRefresh()});
+function scheduleMidnightRefresh(){clearTimeout(midnightRefreshTimer);const now=new Date(),next=new Date(now);next.setHours(24,0,0,80);midnightRefreshTimer=setTimeout(()=>{refreshWerdAfterResume();$('todayLabel').textContent=new Date().toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'});scheduleMidnightRefresh()},Math.max(250,next-now))}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshWerdAfterResume();scheduleMidnightRefresh()}});
+window.addEventListener('pageshow',()=>{refreshWerdAfterResume();scheduleMidnightRefresh()});
 scheduleMidnightRefresh();
 
 for(const id of ['khatmaReminderTime','kahfNotificationTime','khatmaStartDateInput']){
@@ -311,6 +321,16 @@ function setReadingChromeVisible(visible){
   if(pane)pane.scrollTop=atEnd?pane.scrollHeight-pane.clientHeight:scrollTop;
   updateReaderPosition();requestAnimationFrame(updateReaderPosition);
 }
+function firstEndingBelow(nodes,line){
+  let lo=0,hi=nodes.length-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if(nodes[mid].getBoundingClientRect().bottom<line)lo=mid+1;else hi=mid}
+  return nodes[lo];
+}
+// Find the Surah first: verses in Surahs the browser has not laid out yet overlap the ones after them.
+function verseAtReadingLine(pane){
+  const line=pane.getBoundingClientRect().top+pane.clientHeight/3,surah=firstEndingBelow(pane.querySelectorAll('.quran-lazy-surah'),line);
+  return firstEndingBelow((surah||pane).querySelectorAll('.ayah[data-surah]'),line);
+}
 function updateReaderPosition(){
   const pane=readerPane(),brand=$('themeBrandBtn');
   if(!pane){brand.querySelector('.brand-ar').textContent='وِردي';brand.querySelector('.brand-en').textContent='Werdy';return}
@@ -321,10 +341,7 @@ function updateReaderPosition(){
     rail.setAttribute('aria-valuenow',String(Math.round(ratio*100)));
     rail.setAttribute('aria-valuetext',L(`${Math.round(ratio*100)}٪ من ${pane.id==='quranText'?'الوِرد':'المصحف'}`,`${Math.round(ratio*100)}% Of ${pane.id==='quranText'?'Werd':'Quran'}`));
   }
-  const verses=pane.querySelectorAll('.ayah[data-surah]'),line=pane.getBoundingClientRect().top+pane.clientHeight/3;
-  let lo=0,hi=verses.length-1;
-  while(lo<hi){const mid=(lo+hi)>>1;if(verses[mid].getBoundingClientRect().bottom<line)lo=mid+1;else hi=mid}
-  const verse=verses[lo];if(!verse)return;
+  const verse=verseAtReadingLine(pane);if(!verse)return;
   const number=Number(verse.dataset.surah);
   brand.querySelector('.brand-ar').textContent=`سورة ${surahs[number-1][0]}`;
   brand.querySelector('.brand-en').textContent=`Surah ${surahEnglishNames[number-1]}`;
@@ -358,4 +375,97 @@ renderState=()=>{
   requestAnimationFrame(updateReaderPosition);
 };
 
-state.dayIndex=displayedWerdIndex(selected());renderState();loadPrayerTimes();
+// Remember the exact reading place: one for the Mushaf, and one per Khatma for its Werd.
+const WERD_POSITIONS_KEY='werdy_werd_positions';
+const werdPositions={open:null,items:{},...json(WERD_POSITIONS_KEY,{})};
+function saveWerdPositions(){
+  for(const id of Object.keys(werdPositions.items))if(!state.khatmas.some(k=>String(k.id)===id))delete werdPositions.items[id];
+  try{localStorage.setItem(WERD_POSITIONS_KEY,JSON.stringify(werdPositions))}catch{}
+}
+function saveMushafPosition(position){
+  state.lastMushaf={surah:surahs[position.surah-1][0],ayah:position.ayah,ratio:position.ratio};
+  try{localStorage.setItem('werdy_last_mushaf',JSON.stringify(state.lastMushaf))}catch{}
+}
+function saveWerdPosition(k,index,position){
+  const {startIndex,endIndex}=rangeFor(k,index);
+  werdPositions.open=k.id;werdPositions.items[k.id]={dayIndex:index,startIndex,endIndex,position};saveWerdPositions();
+}
+function closeSavedWerd(){if(werdPositions.open===null)return;werdPositions.open=null;saveWerdPositions()}
+function savedWerdRecord(k,index){
+  const saved=werdPositions.items[k.id];if(!saved||saved.dayIndex!==index)return null;
+  const range=rangeFor(k,index);return saved.startIndex===range.startIndex&&saved.endIndex===range.endIndex?saved:null;
+}
+// The Werd that was open when the app closed, if it can still be read.
+function openSavedWerd(){
+  const k=state.khatmas.find(item=>item.id===werdPositions.open),saved=k&&werdPositions.items[k.id];
+  if(!saved||!savedWerdRecord(k,saved.dayIndex)||reading(k,saved.dayIndex)>=amount(k)||hasEarlierUnread(k,saved.dayIndex)||normalizedWerdDate(scheduleDate(k,saved.dayIndex))>normalizedWerdDate(new Date()))return null;
+  return{k,index:saved.dayIndex};
+}
+// A position is a verse plus how far through it the reading line (a third down the pane) is,
+// so it survives rotation and font size changes.
+function panePosition(pane){
+  const verse=verseAtReadingLine(pane);if(!verse||!pane.clientHeight)return null;
+  const line=pane.getBoundingClientRect().top+pane.clientHeight/3,rect=verse.getBoundingClientRect();
+  return{surah:Number(verse.dataset.surah),ayah:Number(verse.dataset.ayah),ratio:Math.max(0,Math.min(1,(line-rect.top)/Math.max(1,rect.height)))};
+}
+function scrollPaneTo(pane,position){
+  const verse=pane.querySelector(`[data-surah="${position.surah}"][data-ayah="${position.ayah}"]`);if(!verse)return;
+  // Lay out this Surah for real. Its estimated box is far shorter than a long Surah, so a late verse would land in another one.
+  const surah=verse.closest('.quran-lazy-surah');if(surah)surah.style.contentVisibility='visible';
+  // A verse picked from the search has no ratio. Its first verse opens at the Surah title.
+  const target=position.ayah===1&&typeof position.ratio!=='number'?surah?.querySelector('.passage-surah-title')||verse:verse;
+  const rect=target.getBoundingClientRect();
+  pane.scrollTop+=rect.top+(position.ratio||0)*rect.height-pane.getBoundingClientRect().top-pane.clientHeight/3;
+}
+let positionTimer=0,positionSource=null,positionRestoring=false;
+function flushReadingPosition(){
+  clearTimeout(positionTimer);const source=positionSource;positionSource=null;
+  const pane=readerPane();if(!source||!pane||pane.id!==source.pane)return;
+  const position=panePosition(pane);if(!position)return;
+  // Skip the save if a search has chosen another verse since the scroll.
+  if(pane.id==='freeQuranText'){if(source.mushaf===state.lastMushaf)saveMushafPosition(position)}
+  else saveWerdPosition(selected(),state.dayIndex,position);
+}
+for(const pane of [$('quranText'),$('freeQuranText')])pane.addEventListener('scroll',()=>{
+  if(positionRestoring||readerPane()!==pane)return;
+  positionSource={pane:pane.id,mushaf:state.lastMushaf};clearTimeout(positionTimer);positionTimer=setTimeout(flushReadingPosition,200);
+},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushReadingPosition()});
+window.addEventListener('pagehide',flushReadingPosition);
+
+let restoreToken=0;
+// Surahs outside the view have estimated heights, so align again until the place stops moving.
+function restorePane(pane,position){
+  const token=++restoreToken;let frames=0,last=null,stable=0;positionRestoring=true;
+  const step=()=>{
+    if(token!==restoreToken)return;
+    if(readerPane()!==pane){positionRestoring=false;return}
+    scrollPaneTo(pane,position);
+    stable=last!==null&&Math.abs(pane.scrollTop-last)<2?stable+1:0;last=pane.scrollTop;
+    if(++frames<20&&stable<3){requestAnimationFrame(step);return}
+    updateReaderPosition();requestAnimationFrame(()=>requestAnimationFrame(()=>{if(token===restoreToken)positionRestoring=false}));
+  };
+  step();
+}
+const showMushafPositionCore=showMushafPosition;
+showMushafPosition=(shouldScroll=false)=>{
+  showMushafPositionCore(false);if(!shouldScroll)return;
+  const {surah,ayah,ratio}=state.lastMushaf;
+  restorePane($('freeQuranText'),{surah:surahs.findIndex(([name])=>name===surah)+1,ayah:Number(ayah),ratio});
+};
+const showScreenPositionCore=showScreen;
+showScreen=id=>{
+  flushReadingPosition();
+  showScreenPositionCore(id);
+  if(id==='readingScreen'){
+    const k=selected(),index=state.dayIndex,saved=savedWerdRecord(k,index);
+    if(saved){werdPositions.open=k.id;saveWerdPositions();if(saved.position)restorePane($('quranText'),saved.position)}
+    else saveWerdPosition(k,index,null);
+  }else if(!document.body.classList.contains('desktop-split'))closeSavedWerd();
+};
+
+state.dayIndex=displayedWerdIndex(selected());
+const reopenedWerd=$('onboarding').classList.contains('hidden')?openSavedWerd():null;
+if(reopenedWerd){state.selectedId=reopenedWerd.k.id;state.dayIndex=reopenedWerd.index;viewedWerdDate=scheduleDate(reopenedWerd.k,reopenedWerd.index)}
+renderState();loadPrayerTimes();
+if(reopenedWerd)openWerdReadingOrderedCore();
