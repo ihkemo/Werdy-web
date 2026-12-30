@@ -1,7 +1,7 @@
 
-const CACHE='werdy-web-v79';
+const CACHE='werdy-web-v80';
 const appAsset=path=>new URL(path,self.registration.scope).href;
-const CORE=['./?release=79','./index.html','./desktop-web.css?v=79','./desktop-web.js?v=79','./app-v20.js?v=79','./release-fixes.js?v=79','./manifest.json?v=79','./privacy.html','./support.html','./legal.css','./assets/adhkar-data.js?v=79','./assets/quran/quran-data.js','./icons/icon-192.png','./icons/icon-512.png'].map(appAsset);
+const CORE=['./?release=80','./index.html','./desktop-web.css?v=80','./desktop-web.js?v=80','./app-v20.js?v=80','./release-fixes.js?v=80','./manifest.json?v=80','./privacy.html','./support.html','./legal.css','./assets/adhkar-data.js?v=80','./assets/quran/quran-data.js','./icons/icon-192.png','./icons/icon-512.png'].map(appAsset);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{

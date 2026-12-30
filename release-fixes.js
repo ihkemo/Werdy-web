@@ -22,8 +22,8 @@ function sameWerdDate(a,b){return normalizedWerdDate(a).getTime()===normalizedWe
 function isScheduledOn(k,date){const start=normalizedWerdDate(`${k.startDate}T12:00:00`),day=normalizedWerdDate(date);return day>=start&&k.days.includes(jsDays[day.getDay()])}
 function scheduledIndexOn(k,date){const start=normalizedWerdDate(`${k.startDate}T12:00:00`),end=normalizedWerdDate(date),cursor=new Date(start);let count=0;if(end<start)return 0;while(cursor<=end){if(k.days.includes(jsDays[cursor.getDay()]))count++;cursor.setDate(cursor.getDate()+1)}return Math.max(0,count-(isScheduledOn(k,end)?1:0))}
 function nextScheduledDateFrom(k,date){if(!k.days.length)return null;const cursor=normalizedWerdDate(date),start=normalizedWerdDate(`${k.startDate}T12:00:00`);if(cursor<start)cursor.setTime(start.getTime());while(!k.days.includes(jsDays[cursor.getDay()]))cursor.setDate(cursor.getDate()+1);return cursor}
-function lastScheduledDate(k){const total=Math.ceil(240/amount(k));return scheduleDate(k,Math.max(0,total-1))}
-function syncViewedWerdIndex(){const k=selected(),total=Math.ceil(240/amount(k));state.dayIndex=Math.min(total-1,scheduledIndexOn(k,activeViewedWerdDate()))}
+function lastScheduledDate(k){const total=werdTotal(k);return scheduleDate(k,Math.max(0,total-1))}
+function syncViewedWerdIndex(){const k=selected(),total=werdTotal(k);state.dayIndex=Math.min(total-1,scheduledIndexOn(k,activeViewedWerdDate()))}
 let viewedOnDay=dateKey();
 // Leaving the app and coming back keeps the open Werd. Only a new day moves Home to today.
 function refreshWerdAfterResume(){
@@ -35,6 +35,10 @@ function resetViewedWerdToToday(render=true){viewedOnDay=dateKey();viewedWerdDat
 function nextScheduledDate(k){if(!k.days.length)return null;const today=effectiveWerdDate(),start=new Date(`${k.startDate}T12:00:00`),cursor=new Date(today<start?start:today);cursor.setHours(12,0,0,0);while(!k.days.includes(jsDays[cursor.getDay()]))cursor.setDate(cursor.getDate()+1);return cursor}
 function scheduledWerdCount(k){const start=new Date(`${k.startDate}T12:00:00`),end=effectiveWerdDate(),cursor=new Date(start);let count=0;if(end<start)return 0;while(cursor<=end){if(k.days.includes(jsDays[cursor.getDay()]))count++;cursor.setDate(cursor.getDate()+1)}return count}
 function reconcileKhatmaReadings(k){
+  if(k.surah){
+    // Dates alone record a Surah Werd, so its reading days can change without moving past readings.
+    k.readings={};k.readingDates=Object.fromEntries(Object.entries(k.readingDates||{}).filter(([,value])=>Number(value)>0));k.total=Object.keys(k.readingDates).length;return;
+  }
   const a=amount(k),totalDays=Math.ceil(240/a),readingDates={},legacyReadings={};k.readingDates=k.readingDates||{};k.readingMeta=k.readingMeta||{};k.readings=k.readings||{};
   let recorded=0;
   for(let index=0;index<totalDays;index++){
@@ -53,7 +57,7 @@ function scheduleProgress(k){const a=amount(k),due=scheduledWerdCount(k),todayIn
 renderScheduleDelta=()=>{const {completed,expected,delta}=scheduleProgress(selected());$('scheduleDelta').textContent=delta>0?L(`متقدم ${delta} يوم`,`${delta} Day${delta===1?'':'s'} Ahead`):delta<0?L(`متأخر ${Math.abs(delta)} يوم`,`${Math.abs(delta)} Day${Math.abs(delta)===1?'':'s'} Behind`):L('في الموعد','On Schedule');$('scheduleDeltaDetail').textContent=L(`${completed} من ${expected} وِرد مستحق`,`${completed} Of ${expected} Due Werd${expected===1?'':'s'}`)};
 // A completed Werd remains today's Werd. Rest days preview the next scheduled one.
 function displayedWerdIndex(k){
-  const totalDays=Math.ceil(240/amount(k));
+  const totalDays=werdTotal(k);
   return Math.min(totalDays-1,isScheduledToday(k)?currentScheduleIndex(k):scheduledWerdCount(k));
 }
 function scheduleVerification(k,index=firstUnreadIndex(k)){
@@ -71,11 +75,42 @@ function updateKhatmaSchedulePreview(){
 const openOptionsCalendarCore=openOptions;
 openOptions=(isNew=false)=>{
   const k=selected();editingKhatmaSnapshot=isNew?null:cloneKhatma(k);editingNewKhatmaId=isNew?k.id:null;
-  openOptionsCalendarCore(isNew);const locked=!isNew&&hasStartedReading(k);
+  openOptionsCalendarCore(isNew);const locked=!isNew&&readingSettingsLocked(k);
   $('khatmaStartDateInputLabel').textContent=L('تاريخ بداية الختمة','Khatma Start Date');
   $('khatmaStartDateInput').value=k.startDate||dateKey();$('khatmaStartDateInput').readOnly=locked;$('khatmaStartDateInput').dataset.locked=String(locked);
-  updateKhatmaSchedulePreview();
+  updateKhatmaSchedulePreview();setWerdType(k.surah?'surah':'khatma',isNew);
 };
+// A new Werd is a Khatma or one repeated Surah. A Surah Werd has only a reminder time and reading days.
+let werdType='khatma';
+function setWerdType(type,isNew){
+  werdType=type;const surah=type==='surah',modal=$('khatmaOptionsModal'),select=$('werdSurahSelect');
+  modal.querySelectorAll('.khatma-only').forEach(node=>node.classList.toggle('hidden',surah));
+  modal.querySelectorAll('.new-surah-only').forEach(node=>node.classList.toggle('hidden',!surah||!isNew));
+  $('werdTypeRow').classList.toggle('hidden',!isNew);
+  for(const [id,active] of [['werdTypeKhatma',!surah],['werdTypeSurah',surah]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active))}
+  $('werdTypeKhatma').textContent=L('ختمة','Khatma');$('werdTypeSurah').textContent=L('سورة معينة','One Surah');$('werdSurahLabel').textContent=L('السورة','Surah');
+  if(isNew){const chosen=select.value||'67';select.replaceChildren(...surahs.map((_,index)=>new Option(surahTitle(index+1),String(index+1))));select.value=chosen}
+  if(isNew)$('khatmaOptionsTitle').textContent=surah?L('إضافة وِرد سورة','Add A Surah Werd'):L(`إعدادات ${selected().name}`,`${selected().name} Settings`);
+  if(surah)$('deleteKhatmaFromOptionsBtn').textContent=L('حذف الوِرد','Delete Werd');
+}
+$('werdTypeKhatma').onclick=()=>setWerdType('khatma',true);
+$('werdTypeSurah').onclick=()=>setWerdType('surah',true);
+async function saveSurahWerd(){
+  const k=selected(),isNew=editingNewKhatma;
+  if(!k.days.length){await appDialog({message:L('اختر يوم قراءة واحدًا على الأقل.','Choose At Least One Reading Day.')});return}
+  if(isNew)Object.assign(k,{surah:Number($('werdSurahSelect').value),parts:0,quarters:1,reminderMode:'sound',startDate:dateKey()});
+  k.reminder=$('khatmaReminderTime').value||'19:00';
+  // Changing the days renumbers the Werds, so a saved place would reopen under another day.
+  delete werdPositions.items[k.id];if(werdPositions.open===k.id)werdPositions.open=null;saveWerdPositions();
+  editingNewKhatma=false;editingKhatmaSnapshot=null;editingNewKhatmaId=null;editingReturnSelectedId=null;
+  if(settingsReturnKhatmaId!==null){state.selectedId=settingsReturnKhatmaId;settingsReturnKhatmaId=null}
+  viewedWerdDate=null;state.dayIndex=displayedWerdIndex(selected());
+  $('khatmaOptionsModal').classList.add('hidden');persist();renderState();
+  if(isNew&&!state.notificationsEnabled&&window.Capacitor?.isNativePlatform?.()){
+    const enable=await appDialog({title:L('تنبيهات الوِرد متوقفة','Werd Reminders Are Off'),message:L(`لن يصلك تذكير ${k.name} إلا بعد تفعيل تنبيهات الوِرد. هل تريد تفعيلها الآن؟`,`You Will Not Be Reminded To Read ${k.name} Until Werd Notifications Are On. Turn Them On Now?`),confirmText:L('تفعيل','Turn On'),cancelText:L('ليس الآن','Not Now'),showCancel:true});
+    if(enable){state.notificationsEnabled=true;persist();renderNotificationSetting()}
+  }
+}
 $('khatmaStartDateInput').oninput=updateKhatmaSchedulePreview;
 const renderOptionDaysCore=renderOptionDays;
 renderOptionDays=(...args)=>{renderOptionDaysCore(...args);updateKhatmaSchedulePreview()};
@@ -85,6 +120,7 @@ window.openKhatmaOptionsFromAwrad=id=>{settingsReturnKhatmaId=state.selectedId;s
 $('addWerdFromHomeBtn').onclick=()=>{const base=L('وِرد جديد','New Werd'),used=new Set(state.khatmas.map(k=>k.name));let name=base,suffix=2;while(used.has(name))name=`${base} ${suffix++}`;const k=newKhatma(name);editingReturnSelectedId=state.selectedId;state.khatmas.push(k);state.selectedId=k.id;renderState();openOptions(true)};
 $('deleteKhatmaFromOptionsBtn').onclick=async()=>{const k=selected();if(state.khatmas.length===1){await appDialog({title:L('لا يمكن حذف الختمة','Khatma Cannot Be Deleted'),message:L('لابد من وجود ختمة واحدة على الأقل في البرنامج.','The App Must Contain At Least One Khatma.')});return}const approved=await appDialog({title:L('تأكيد الحذف','Confirm Deletion'),message:L(`هل تريد حذف «${k.name}» نهائيًا؟`,`Permanently Delete “${k.name}”?`),confirmText:L('حذف','Delete'),showCancel:true,danger:true});if(!approved)return;state.khatmas=state.khatmas.filter(item=>item.id!==k.id);const fallback=state.khatmas.find(item=>item.id===settingsReturnKhatmaId)||state.khatmas[0];settingsReturnKhatmaId=null;state.selectedId=fallback.id;viewedWerdDate=null;state.dayIndex=displayedWerdIndex(fallback);editingNewKhatma=false;$('khatmaOptionsModal').classList.add('hidden');persist();renderState()};
 $('saveKhatmaOptionsBtn').onclick=async()=>{
+  if(werdType==='surah')return saveSurahWerd();
   const k=selected(),locked=!editingNewKhatma&&hasStartedReading(k);
   if(!locked){const {p,q}=normalizeOptions('save');if(p*8+q===0)return;if(!k.days.length){await appDialog({message:L('اختر يوم قراءة واحدًا على الأقل.','Choose At Least One Reading Day.')});return}}
   if(!locked){const {p,q}=normalizeOptions('save');k.parts=p;k.quarters=q;k.startDate=$('khatmaStartDateInput').value||dateKey()}
@@ -108,11 +144,11 @@ renderSettingsKhatmas=()=>{renderSettingsKhatmasStableCore();document.querySelec
 
 const renderTimelineFull=renderTimeline;
 renderTimeline=()=>{
-  renderTimelineFull();const rows=[...$('wirdTimeline').children],current=Math.min(rows.length-1,Math.max(0,state.dayIndex));
-  rows.forEach((row,index)=>row.classList.toggle('history-hidden',!timelineExpanded&&index!==current));
+  renderTimelineFull();const rows=[...$('wirdTimeline').children],current=state.dayIndex;
+  rows.forEach(row=>row.classList.toggle('history-hidden',!timelineExpanded&&Number(row.dataset.day)!==current));
   const undoRow=rows.find(row=>row.classList.contains('can-undo'));
   if(undoRow){
-    const index=rows.indexOf(undoRow),k=selected();
+    const index=Number(undoRow.dataset.day),k=selected();
     undoRow.onclick=async()=>{
       const approved=await appDialog({title:L('تغيير حالة الوِرد','Change Werd Status'),message:L(`هل تريد إعادة وِرد اليوم ${index+1} إلى حالة «غير مقروء»؟`,`Mark Werd Day ${index+1} As Unread?`),confirmText:L('تأكيد','Confirm'),showCancel:true});
       if(!approved)return;
@@ -141,6 +177,13 @@ renderState=()=>{
   $('khatmaStartCard').textContent=restDay?L('يوم إجازة من الوِرد','Werd Rest Day'):future?L('وِرد قادم — للعرض فقط','Upcoming Werd — View Only'):done>=a?L(past?'تمت قراءة هذا الوِرد ✓':'تمت قراءة وِرد اليوم ✓',past?'This Werd Has Been Read ✓':'Today’s Werd Has Been Read ✓'):past?L('ابدأ قراءة الوِرد السابق','Start Previous Werd'):L('ابدأ وِرد اليوم','Start Today’s Werd');
   const scheduleStatus=delta>0?L(`متقدم عن الموعد بـ ${delta} يوم`,`${delta} Day${delta===1?'':'s'} Ahead`):delta<0?L(`متأخر عن الموعد بـ ${Math.abs(delta)} يوم`,`${Math.abs(delta)} Day${Math.abs(delta)===1?'':'s'} Behind`):L('أنت في موعد الختمة الطبيعي','On The Natural Khatma Schedule');
   $('khatmaScheduleStatus').textContent=`${scheduleStatus} — ${L(`وِرد اليوم رقم ${state.dayIndex+1}`,`Werd Day ${state.dayIndex+1}`)}`;
+  if(k.surah){
+    $('khatmaStageLine').textContent=k.name;
+    $('khatmaScheduleStatus').textContent=L(`عدد مرات القراءة: ${k.total}`,`Times Read: ${k.total}`);
+    $('khatmaExpectedDateLabel').textContent=L('أيام القراءة','Reading Days');
+    $('khatmaExpectedDate').textContent=k.days.length===7?L('كل يوم','Every Day'):k.days.length===1?L(k.days[0],staticText[k.days[0]]):L(`${k.days.length} أيام أسبوعيًا`,`${k.days.length} Days A Week`);
+  }
+  document.querySelectorAll('.detail-khatma-stats,.detail-stats').forEach(node=>node.classList.toggle('hidden',Boolean(k.surah)));
   const regularStageLine=`${$('khatmaStageLine').textContent} · ${scheduleVerification(k,state.dayIndex)} · ${L('المعروض','Viewing')}: ${viewDate.toLocaleDateString(isEn()?'en-GB':'ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}`;
   $('khatmaStageLine').textContent=restDay?(nextDate?L(`اليوم إجازة من القراءة\nالوِرد القادم: ${nextDate.toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long'})}، ${localizedDate(nextDate)}`,`Today Is A Rest Day\nNext Werd: ${nextDate.toLocaleDateString('en-GB',{weekday:'long'})}, ${localizedDate(nextDate)}`):L('اليوم إجازة من القراءة\nاختر يوم قراءة واحدًا على الأقل من إعدادات الختمة.','Today Is A Rest Day\nChoose At Least One Reading Day In The Khatma Settings.')):regularStageLine;
   $('khatmaPositionToggleLabel').textContent=restDay?L('يوم إجازة من القراءة','Werd Rest Day'):L('المرحلة الحالية','Current Position');
@@ -152,7 +195,7 @@ renderState=()=>{
   $('homePreviousWirdBtn').setAttribute('aria-label',L('اليوم السابق','Previous Day'));
   $('homeNextWirdBtn').setAttribute('aria-label',L('اليوم التالي','Next Day'));
 };
-completeCurrentWird=async()=>{const k=selected(),a=amount(k);if(!await allowWerdReading(k,state.dayIndex))return false;setReading(k,state.dayIndex,a);reconcileKhatmaReadings(k);if(k.total>=240&&!k.completionDate)k.completionDate=dateKey();delete k.reopenDay;persist();return true};
+completeCurrentWird=async()=>{const k=selected(),a=amount(k);if(!await allowWerdReading(k,state.dayIndex))return false;setReading(k,state.dayIndex,a);reconcileKhatmaReadings(k);if(!k.surah&&k.total>=240&&!k.completionDate)k.completionDate=dateKey();delete k.reopenDay;persist();return true};
 $('khatmaQuickCompleteBtn').onclick=async()=>{const k=selected(),viewDate=activeViewedWerdDate();if(!isScheduledOn(k,viewDate)||viewDate>normalizedWerdDate(effectiveWerdDate()))return;const approved=await appDialog({title:L('تأكيد قراءة الوِرد','Confirm Werd Reading'),message:L('هل أنت متأكد أنك تريد تسجيل هذا الوِرد كمقروء؟','Are You Sure You Want To Mark This Werd As Read?'),confirmText:L('نعم','Yes'),cancelText:L('لا','No'),showCancel:true});if(!approved||!await completeCurrentWird())return;renderState()};
 
 $('settingsHeaderBtn').onclick=()=>showScreen('settingsScreen');
@@ -277,7 +320,7 @@ function pastScheduledWerdCount(k,today=normalizedWerdDate(new Date())){
   while(count<limit&&normalizedWerdDate(scheduleDate(k,count))<today)count++;
   return count;
 }
-function hasEarlierUnread(k,index){for(let i=0;i<index;i++)if(reading(k,i)<amount(k))return true;return false}
+function hasEarlierUnread(k,index){if(k.surah)return false;for(let i=0;i<index;i++)if(reading(k,i)<amount(k))return true;return false}
 async function allowWerdReading(k,index){
   if(hasEarlierUnread(k,index)){
     await appDialog({title:L('اقرأ الوِرد السابق أولًا','Read The Earlier Werd First'),message:L(`ابدأ بوِرد اليوم رقم ${firstUnreadIndex(k)+1} وأكمله قبل قراءة هذا الوِرد.`,`Complete Werd Day ${firstUnreadIndex(k)+1} Before Reading This Werd.`)});return false;

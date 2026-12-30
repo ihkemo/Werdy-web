@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-build="79">
+<html lang="ar" dir="rtl" data-build="80">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
@@ -8,13 +8,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" id="appleStatusBarMeta" content="default" />
   <meta name="apple-mobile-web-app-title" content="Werdy" />
   <title>وِردي | Werdy</title>
-  <meta name="werdy-build" content="79" />
+  <meta name="werdy-build" content="80" />
   <script>if(!localStorage.getItem('werdy_khatmas'))sessionStorage.setItem('werdy_native_restore_needed','1')</script>
-  <link rel="manifest" href="./manifest.json?v=79" />
+  <link rel="manifest" href="./manifest.json?v=80" />
   <link rel="apple-touch-icon" href="./assets/icon-192-Cp0C3r31.png" />
   <script type="module" crossorigin src="./assets/index-BpGEDRDL.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-DXJ18Jr6.css">
-  <link rel="stylesheet" href="./desktop-web.css?v=79">
+  <link rel="stylesheet" href="./desktop-web.css?v=80">
 </head>
 <body class="release-v1">
   
@@ -95,7 +95,7 @@
     </section>
 
     <div class="modal-backdrop hidden" id="reminderModal"><div class="mini-modal"><h2>موعد تذكير الوِرد</h2><input type="time" id="quickReminderTime" /><div class="modal-actions"><button class="text-btn" id="cancelReminderBtn">إلغاء</button><button class="primary-btn" id="saveReminderBtn">حفظ</button></div></div></div>
-    <div class="modal-backdrop hidden" id="khatmaOptionsModal"><div class="mini-modal options-modal"><h2 id="khatmaOptionsTitle">إعدادات الختمة</h2><label id="khatmaEditableNameLabel">اسم الختمة</label><input class="centered-field" type="text" id="khatmaEditableName" maxlength="60"/><label>وقت التذكير اليومي</label><div class="time-field-shell"><span class="time-field-value" id="khatmaReminderTimeDisplay" aria-hidden="true">09:00 AM</span><input type="time" id="khatmaReminderTime"/></div><small class="time-preview" id="khatmaReminderPreview"></small><div class="khatma-origin-fields"><label id="khatmaStartDateInputLabel">تاريخ بداية الختمة</label><div class="date-field-shell"><span class="date-field-value" id="khatmaStartDateDisplay" aria-hidden="true"></span><input type="date" id="khatmaStartDateInput"/></div></div><small class="time-preview" id="khatmaSchedulePreview"></small><label>أيام الوِرد</label><div class="days-grid" id="khatmaDaysGrid"></div><label>مقدار الوِرد اليومي</label><div class="two-fields"><div><label>الأجزاء</label><input type="text" inputmode="numeric" pattern="[0-9٠-٩۰-۹]*" id="khatmaParts"/></div><div><label>الأرباع</label><input type="text" inputmode="numeric" pattern="[0-9٠-٩۰-۹]*" id="khatmaQuarters"/></div></div><small class="validation-message" id="khatmaAmountError"></small><div class="modal-actions"><button class="text-btn" id="cancelKhatmaOptionsBtn">إلغاء</button><button class="primary-btn" id="saveKhatmaOptionsBtn">حفظ</button></div><button class="delete-khatma-options-btn" id="deleteKhatmaFromOptionsBtn" type="button">حذف الختمة</button></div></div>
+    <div class="modal-backdrop hidden" id="khatmaOptionsModal"><div class="mini-modal options-modal"><h2 id="khatmaOptionsTitle">إعدادات الختمة</h2><div class="choice-row hidden" id="werdTypeRow"><button class="choice-btn active" id="werdTypeKhatma" type="button" aria-pressed="true">ختمة</button><button class="choice-btn" id="werdTypeSurah" type="button" aria-pressed="false">سورة معينة</button></div><label class="new-surah-only hidden" id="werdSurahLabel" for="werdSurahSelect">السورة</label><select class="centered-field new-surah-only hidden" id="werdSurahSelect"></select><label class="khatma-only" id="khatmaEditableNameLabel">اسم الختمة</label><input class="centered-field khatma-only" type="text" id="khatmaEditableName" maxlength="60"/><label>وقت التذكير اليومي</label><div class="time-field-shell"><span class="time-field-value" id="khatmaReminderTimeDisplay" aria-hidden="true">09:00 AM</span><input type="time" id="khatmaReminderTime"/></div><small class="time-preview" id="khatmaReminderPreview"></small><div class="khatma-origin-fields khatma-only"><label id="khatmaStartDateInputLabel">تاريخ بداية الختمة</label><div class="date-field-shell"><span class="date-field-value" id="khatmaStartDateDisplay" aria-hidden="true"></span><input type="date" id="khatmaStartDateInput"/></div></div><small class="time-preview khatma-only" id="khatmaSchedulePreview"></small><label>أيام الوِرد</label><div class="days-grid" id="khatmaDaysGrid"></div><label class="khatma-only">مقدار الوِرد اليومي</label><div class="two-fields khatma-only"><div><label>الأجزاء</label><input type="text" inputmode="numeric" pattern="[0-9٠-٩۰-۹]*" id="khatmaParts"/></div><div><label>الأرباع</label><input type="text" inputmode="numeric" pattern="[0-9٠-٩۰-۹]*" id="khatmaQuarters"/></div></div><small class="validation-message khatma-only" id="khatmaAmountError"></small><div class="modal-actions"><button class="text-btn" id="cancelKhatmaOptionsBtn">إلغاء</button><button class="primary-btn" id="saveKhatmaOptionsBtn">حفظ</button></div><button class="delete-khatma-options-btn" id="deleteKhatmaFromOptionsBtn" type="button">حذف الختمة</button></div></div>
     <div class="modal-backdrop hidden" id="appDialog" role="dialog" aria-modal="true" aria-labelledby="appDialogTitle" aria-describedby="appDialogMessage"><div class="mini-modal app-dialog-card"><div class="app-dialog-icon" id="appDialogIcon">!</div><h2 id="appDialogTitle"></h2><p id="appDialogMessage"></p><div class="modal-actions app-dialog-actions"><button class="text-btn" id="appDialogCancel"></button><button class="primary-btn" id="appDialogConfirm"></button></div></div></div>
 
     <section class="screen" id="readingScreen">
@@ -276,9 +276,9 @@
     </section>
   </div>
   <script src="assets/quran/quran-data.js"></script>
-  <script src="assets/adhkar-data.js?v=79"></script>
-  <script src="app-v20.js?v=79"></script>
-  <script src="release-fixes.js?v=79"></script>
-  <script src="./desktop-web.js?v=79"></script>
+  <script src="assets/adhkar-data.js?v=80"></script>
+  <script src="app-v20.js?v=80"></script>
+  <script src="release-fixes.js?v=80"></script>
+  <script src="./desktop-web.js?v=80"></script>
 </body>
 </html>
