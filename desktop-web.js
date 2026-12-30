@@ -210,7 +210,7 @@
         const start = quranVerses[session.startIndex], end = quranVerses[session.endIndex];
         $('desktopReaderContext').textContent = L(`${session.name} · وِرد رقم ${session.dayIndex+1} · من ${surahs[start.surah-1][0]} ${start.ayah} إلى ${surahs[end.surah-1][0]} ${end.ayah}`, `${session.name} · Werd ${session.dayIndex+1} · ${surahEnglishNames[start.surah-1]} ${start.ayah} to ${surahEnglishNames[end.surah-1]} ${end.ayah}`);
         const done = k ? reading(k,session.dayIndex) : 0;
-        $('desktopWerdProgress').textContent = k ? L(`${done} من ${amount(k)} ربع`, `${done} of ${amount(k)} quarters`) : L('تم تغيير إعدادات هذا الوِرد', 'This Werd Has Changed');
+        $('desktopWerdProgress').textContent = k?.surah ? (done ? L('تمت القراءة', 'Read') : L('لم يُقرأ بعد', 'Not Read Yet')) : k ? L(`${done} من ${amount(k)} ربع`, `${done} of ${amount(k)} quarters`) : L('تم تغيير إعدادات هذا الوِرد', 'This Werd Has Changed');
         $('desktopCompleteWerd').disabled = completing || !k || done >= amount(k) || hasEarlierUnread(k,session.dayIndex);
         $('desktopShareWerd').disabled = !k;
       } else if (session?.mode === 'adhkar') {
@@ -405,7 +405,7 @@
       completing = true; updateLabels();
       try {
         setReading(k,current.dayIndex,amount(k));reconcileKhatmaReadings(k);
-        if(k.total>=240&&!k.completionDate)k.completionDate=dateKey();
+        if(!k.surah&&k.total>=240&&!k.completionDate)k.completionDate=dateKey();
         delete k.reopenDay;persist();renderState();
         $('desktopReaderStatus').textContent=L('تم تسجيل قراءة هذا الوِرد.', 'This Werd Has Been Marked As Read.');
       } finally { completing=false;updateLabels(); }
